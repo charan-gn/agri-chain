@@ -11,6 +11,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -57,6 +59,7 @@ object BoxRuntimeV3 {
     private lateinit var app: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Any()
+    private val flushLock = Mutex()
     private var ticker: Job? = null
     private var gps: GpsRecorder? = null
     private var tamper: TamperDetector? = null
@@ -122,7 +125,9 @@ object BoxRuntimeV3 {
 
     fun startGps(): Boolean {
         val recorder = gps ?: return false
-        if (logging) return true
+        if (logging) {
+            return true
+        }
         logging = recorder.start()
         Log.i(TAG, "box: gps logging=$logging")
         onChange?.invoke()
@@ -171,9 +176,11 @@ object BoxRuntimeV3 {
             pending.addLast(alert)
             if (pending.size > 200) pending.removeFirst()
         }
+        synchronized(lock) {
+            recent.addFirst("$kind @ ${alert.lat / 1e6}, ${alert.lon / 1e6} - $detail")
+            while (recent.size > 20) recent.removeLast()
+        }
         persistPending()
-        recent.addFirst("$kind @ ${alert.lat / 1e6}, ${alert.lon / 1e6} - $detail")
-        while (recent.size > 20) recent.removeLast()
         Log.i(TAG, "box: queued tamper $kind batch=${batchId.take(12)}")
         scope.launch { runCatching { flush() } }
         onChange?.invoke()
@@ -186,21 +193,25 @@ object BoxRuntimeV3 {
     fun sensorSummary(): String = tamper?.sensorSummary() ?: "not initialised"
 
     suspend fun flush() {
-        val relay = RelayRuntime.core ?: return
-        val ready = synchronized(lock) { pending.toList() }
-        for (alert in ready) {
-            val body = V3Body.TamperAlert(
-                batchId = V3Codec.hex(alert.batchId),
-                kind = alert.kind,
-                lat = alert.lat,
-                lon = alert.lon,
-                detectedTs = alert.detectedTs,
-            )
-            val result = runCatching { relay.originate(V3Type.TAMPER_ALERT, body) }.getOrNull()
-                ?: continue
-            synchronized(lock) { pending.remove(alert) }
-            persistPending()
-            Log.i(TAG, "box: sent TAMPER_ALERT ${result.msgId.take(12)}")
+        // The ticker and sendTamper() can both call flush; serialize them so an
+        // alert is never originated twice before it leaves the pending queue.
+        flushLock.withLock {
+            val relay = RelayRuntime.core ?: return@withLock
+            val ready = synchronized(lock) { pending.toList() }
+            for (alert in ready) {
+                val body = V3Body.TamperAlert(
+                    batchId = V3Codec.hex(alert.batchId),
+                    kind = alert.kind,
+                    lat = alert.lat,
+                    lon = alert.lon,
+                    detectedTs = alert.detectedTs,
+                )
+                val result = runCatching { relay.originate(V3Type.TAMPER_ALERT, body) }.getOrNull()
+                    ?: continue
+                synchronized(lock) { pending.remove(alert) }
+                persistPending()
+                Log.i(TAG, "box: sent TAMPER_ALERT ${result.msgId.take(12)}")
+            }
         }
     }
 

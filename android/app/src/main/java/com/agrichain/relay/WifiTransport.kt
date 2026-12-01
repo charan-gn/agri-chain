@@ -166,11 +166,14 @@ class WifiTransport(
         registerService()
         startDiscovery()
         acquireMulticastLock()
-        startBeaconReceiver()
+        val beaconReady = runCatching { startBeaconReceiver() }
+            .onFailure { log("beacon receiver failed: ${it.message}") }
+            .isSuccess
         startBeaconSender()
         startMaintenance()
-        _state.value = TransportState.RUNNING
-        log("started as $me on port ${server?.localPort}")
+        // NSD can still connect even if the UDP beacon port is unavailable.
+        _state.value = if (beaconReady) TransportState.RUNNING else TransportState.DEGRADED
+        log("started as $me on port ${server?.localPort} (beacon=$beaconReady)")
     }
 
     override suspend fun stop() {

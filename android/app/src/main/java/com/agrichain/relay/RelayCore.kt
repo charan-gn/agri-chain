@@ -45,6 +45,7 @@ class RelayCore(
     private val unverified = HashMap<String, ArrayDeque<Long>>()
     private val transports = LinkedHashMap<String, Transport>()
     private val jobs = mutableListOf<Job>()
+    private val transportJobs = HashMap<String, List<Job>>()
     private val announcedLinks = HashMap<String, Long>()
 
     private val events = MutableSharedFlow<RelayEvent>(extraBufferCapacity = 128)
@@ -78,26 +79,35 @@ class RelayCore(
         synchronized(lock) {
             if (transports.containsKey(transport.id)) return
             transports[transport.id] = transport
-        }
-        jobs += scope.launch {
-            transport.incoming.collect { incoming ->
-                onEnvelope(incoming.envelope, incoming.linkId, transport.id)
-            }
-        }
-        jobs += scope.launch {
-            var known = emptySet<String>()
-            transport.links.collect { links ->
-                val current = links.mapTo(mutableSetOf()) { it.linkId }
-                for (link in links) {
-                    if (link.linkId !in known) onNewLink(transport.id, link.linkId)
+            val attached = mutableListOf<Job>()
+            attached += scope.launch {
+                transport.incoming.collect { incoming ->
+                    onEnvelope(incoming.envelope, incoming.linkId, transport.id)
                 }
-                known = current
             }
+            attached += scope.launch {
+                var known = emptySet<String>()
+                transport.links.collect { links ->
+                    val current = links.mapTo(mutableSetOf()) { it.linkId }
+                    for (link in links) {
+                        if (link.linkId !in known) onNewLink(transport.id, link.linkId)
+                    }
+                    known = current
+                }
+            }
+            transportJobs[transport.id] = attached
+            jobs += attached
         }
     }
 
     fun detach(transportId: String) {
-        synchronized(lock) { transports.remove(transportId) }
+        val cancelled = synchronized(lock) {
+            transports.remove(transportId)
+            transportJobs.remove(transportId)?.also { attached ->
+                jobs.removeAll(attached.toSet())
+            }
+        }
+        cancelled?.forEach { it.cancel() }
     }
 
     suspend fun start() {
@@ -108,7 +118,10 @@ class RelayCore(
 
     suspend fun stop() {
         for (job in synchronized(lock) { jobs.toList() }) job.cancel()
-        synchronized(lock) { jobs.clear() }
+        synchronized(lock) {
+            jobs.clear()
+            transportJobs.clear()
+        }
         for (transport in synchronized(lock) { transports.values.toList() }) {
             transport.stop()
         }
@@ -737,35 +750,14 @@ class RelayCore(
         arrivalTransportId: String?,
     ) {
         if (ttl <= 1) return
-        val degree = synchronized(lock) {
-            transports.values.filter { it.meshLinks }.sumOf { it.links.value.size }
-        }
         // On a dense mesh every node sees every other node. One transport-level
         // broadcast per radio is enough; per-link sends would be a storm and
         // duplicates are already handled by the seen LRU.
-        val dense = degree >= 5
-        val targets = synchronized(lock) {
-            val list = mutableListOf<Pair<Transport, String?>>()
-            for (transport in transports.values) {
-                if (!transport.meshLinks) continue
-                val links = transport.links.value
-                if (links.isEmpty()) {
-                    if (transport.id != arrivalTransportId) list += transport to null
-                } else if (dense) {
-                    list += transport to null
-                } else {
-                    for (link in links) {
-                        if (transport.id == arrivalTransportId && link.linkId == arrivalLinkId) continue
-                        list += transport to link.linkId
-                    }
-                }
-            }
-            list
-        }
-        if (targets.isEmpty()) return
+        val mesh = synchronized(lock) { meshTargetsLocked(arrivalTransportId, arrivalLinkId) }
+        if (mesh.targets.isEmpty()) return
 
         var newTtl = ttl - 1
-        if (dense) newTtl = min(newTtl, 5)
+        if (mesh.dense) newTtl = min(newTtl, DENSE_TTL_CAP)
         if (newTtl <= 0) return
 
         val delayFn: suspend (IntRange) -> Unit = relayDelay ?: { range ->
@@ -774,7 +766,7 @@ class RelayCore(
             }
         }
         delayFn(config.relayJitterMs)
-        for ((transport, linkId) in targets) {
+        for ((transport, linkId) in mesh.targets) {
             sendOn(transport, linkId, raw, newTtl)
             synchronized(lock) { relayedCount += 1 }
         }
@@ -786,30 +778,40 @@ class RelayCore(
         excludeTransportId: String?,
         excludeLinkId: String?,
     ): Int {
-        val degree = synchronized(lock) {
-            transports.values.filter { it.meshLinks }.sumOf { it.links.value.size }
-        }
-        val dense = degree >= 5
         val targets = synchronized(lock) {
-            val list = mutableListOf<Pair<Transport, String?>>()
-            for (transport in transports.values) {
-                if (!transport.meshLinks) continue
-                val links = transport.links.value
-                if (links.isEmpty()) {
-                    if (transport.id != excludeTransportId) list += transport to null
-                } else if (dense) {
-                    list += transport to null
-                } else {
-                    for (link in links) {
-                        if (transport.id == excludeTransportId && link.linkId == excludeLinkId) continue
-                        list += transport to link.linkId
-                    }
-                }
-            }
-            list
+            meshTargetsLocked(excludeTransportId, excludeLinkId).targets
         }
         for ((transport, linkId) in targets) sendOn(transport, linkId, raw, ttl)
         return targets.size
+    }
+
+    private data class MeshTargets(
+        val targets: List<Pair<Transport, String?>>,
+        val dense: Boolean,
+    )
+
+    private fun meshTargetsLocked(
+        excludeTransportId: String? = null,
+        excludeLinkId: String? = null,
+    ): MeshTargets {
+        val degree = transports.values.filter { it.meshLinks }.sumOf { it.links.value.size }
+        val dense = degree >= DENSE_LINK_COUNT
+        val targets = mutableListOf<Pair<Transport, String?>>()
+        for (transport in transports.values) {
+            if (!transport.meshLinks) continue
+            val links = transport.links.value
+            when {
+                links.isEmpty() -> {
+                    if (transport.id != excludeTransportId) targets += transport to null
+                }
+                dense -> targets += transport to null
+                else -> for (link in links) {
+                    if (transport.id == excludeTransportId && link.linkId == excludeLinkId) continue
+                    targets += transport to link.linkId
+                }
+            }
+        }
+        return MeshTargets(targets, dense)
     }
 
     private suspend fun sendOn(
@@ -887,6 +889,12 @@ class RelayCore(
         V3Type.BIND,
         -> true
         else -> false
+    }
+
+    private companion object {
+        /** At or above this many mesh links, send once per transport. */
+        const val DENSE_LINK_COUNT = 5
+        const val DENSE_TTL_CAP = 5
     }
 }
 

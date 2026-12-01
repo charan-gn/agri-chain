@@ -63,16 +63,14 @@ class SmsReceiver : BroadcastReceiver() {
             )
             return
         }
-        // RelayRuntime.start() now probes the ledger synchronously; let the
-        // foreground service do that work instead of blocking the receiver.
-        if (RelayRuntime.core == null) RelayRuntime.startService(context)
-        val outcome = kotlinx.coroutines.runBlocking {
-            RelayRuntime.onSmsEnvelope(envelope, address)
-        }
+        // RelayRuntime.start() probes the ledger synchronously; let the
+        // foreground service do that work. If it is still starting, the
+        // envelope is queued and replayed instead of being lost.
+        val dispatched = RelayRuntime.enqueueSms(context, envelope, address)
         Log.i(
             TAG,
-            "sms: envelope from ...${address.takeLast(4)} fresh=${outcome?.fresh} " +
-                "dropped=${outcome?.droppedReason}",
+            "sms: envelope from ...${address.takeLast(4)} " +
+                (if (dispatched) "dispatched" else "queued"),
         )
     }
 

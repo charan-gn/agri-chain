@@ -30,6 +30,7 @@ object RelayRuntime {
     private const val TAG = "AgriMesh"
     private const val PREFS = "agrichain_v3_runtime"
     private const val KEY_STATE = "state"
+    private const val MAX_QUEUED_SMS = 64
 
     private val _status = MutableStateFlow("stopped")
     val status: StateFlow<String> = _status.asStateFlow()
@@ -69,6 +70,11 @@ object RelayRuntime {
     private val jobs = mutableListOf<Job>()
     private var gatewayClient: V3LedgerClient? = null
     private val smsRoutes = HashMap<String, String>()
+
+    private data class QueuedSms(val envelope: ByteArray, val phone: String)
+
+    private val pendingSms = ArrayDeque<QueuedSms>()
+    private val pendingSmsLock = Any()
 
     @Synchronized
     fun start(context: Context): String? {
@@ -209,6 +215,7 @@ object RelayRuntime {
         jobs += scope.launch { gatewayLoop(relay, client) }
         jobs += scope.launch { ledgerDiscoveryLoop(appContext, client) }
         jobs += scope.launch { eventLoop(relay) }
+        drainQueuedSms()
 
         _status.value = "running"
         Log.i(TAG, "relay: running as ${signer.actorHex} via $baseUrl")
@@ -255,6 +262,39 @@ object RelayRuntime {
         body: V3Body,
         toId: ByteArray? = null,
     ): Originated? = core?.originate(type, body, toId, V3Settings(appContext).meshTtl)
+
+    /**
+     * Accept an inbound SMS even when the relay is still starting. Returns true
+     * when the core was already available; false means it was queued and will
+     * be replayed once [start] completes.
+     */
+    fun enqueueSms(context: Context, envelope: ByteArray, phone: String): Boolean {
+        if (core != null) {
+            scope.launch { onSmsEnvelope(envelope, phone) }
+            return true
+        }
+        synchronized(pendingSmsLock) {
+            if (pendingSms.size >= MAX_QUEUED_SMS) pendingSms.removeFirst()
+            pendingSms.addLast(QueuedSms(envelope.copyOf(), phone))
+        }
+        // A concurrent start() may have installed the core and drained just
+        // before the enqueue; try again so the message is not stranded.
+        if (core != null) {
+            drainQueuedSms()
+            return true
+        }
+        startService(context)
+        return false
+    }
+
+    private fun drainQueuedSms() {
+        val queued = synchronized(pendingSmsLock) {
+            pendingSms.toList().also { pendingSms.clear() }
+        }
+        for (item in queued) {
+            scope.launch { onSmsEnvelope(item.envelope, item.phone) }
+        }
+    }
 
     /**
      * Inbound SMS from [SmsReceiver]. The phone number becomes the link id so a

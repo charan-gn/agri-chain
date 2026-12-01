@@ -157,11 +157,6 @@ class SmsTransport(
         )
     }
 
-    fun deliver(envelope: ByteArray, number: String) {
-        notePeer(number)
-        _incoming.tryEmit(Incoming(envelope, number, id))
-    }
-
     private fun destinationFor(linkId: String?): String? {
         val explicit = linkId?.takeIf { it.isNotBlank() && it != "gateway" }
         return explicit ?: gatewayNumber()?.takeIf { it.isNotBlank() }

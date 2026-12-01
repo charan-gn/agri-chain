@@ -126,6 +126,11 @@ class SimTransport(
         _links.value = value
     }
 
+    /** Feed an envelope as if it arrived on this transport. */
+    fun deliver(envelope: ByteArray) {
+        _incoming.tryEmit(Incoming(envelope, "sim", id))
+    }
+
     fun resetCounters() {
         sendCount = 0
         sent.clear()

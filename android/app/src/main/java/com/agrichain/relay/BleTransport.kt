@@ -172,7 +172,7 @@ class BleTransport(
                 return SendResult.Failed(it.message ?: "ble chunking failed", retryable = false)
             }
             synchronized(link.queue) {
-                while (link.queue.size + frames.size > MAX_QUEUE) {
+                while (link.queue.size + frames.size > MAX_QUEUE && link.queue.isNotEmpty()) {
                     link.queue.removeFirst()
                 }
                 link.queue.addAll(frames)

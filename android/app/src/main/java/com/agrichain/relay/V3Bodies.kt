@@ -287,6 +287,7 @@ object V3Bodies {
                 val part = reader.u8()
                 val parts = reader.u8()
                 val n = reader.u8()
+                require(part in 1..parts) { "bad part/parts" }
                 require(n in 1..19) { "bad table row count" }
                 val rows = (0 until n).map {
                     V3Body.PriceRow(reader.u8(), reader.u24(), reader.u8())

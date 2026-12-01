@@ -75,12 +75,20 @@ class LoRaTransport(
         override fun onServiceConnected(name: ComponentName, service: IBinder) {
             binder = service
             bound = true
+            if (running) {
+                _state.value = TransportState.RUNNING
+                publishLink()
+            }
             Log.i(TAG, "lora: meshtastic service connected")
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
             binder = null
             bound = false
+            if (running) {
+                _state.value = TransportState.DEGRADED
+                _links.value = emptySet()
+            }
             Log.w(TAG, "lora: meshtastic service disconnected")
         }
     }
@@ -91,30 +99,24 @@ class LoRaTransport(
             _state.value = TransportState.DEGRADED
             return
         }
+        var binding = context == null
         if (context != null) {
             registerReceiver()
-            bindService()
-            if (!bound) {
-                _state.value = TransportState.DEGRADED
-                Log.i(TAG, "lora: meshtastic app unavailable")
-                return
-            }
+            binding = bindService()
         }
         val channel = Channel<String>(128)
         queue = channel
         running = true
-        _state.value = TransportState.RUNNING
-        _links.value = setOf(
-            LinkInfo(
-                linkId = LINK,
-                transportId = id,
-                peerId = LINK,
-                peerName = "LoRa",
-                slow = true,
-            ),
-        )
+        // bindService() is asynchronous: stay STARTING until the Meshtastic
+        // service connects, and only advertise the link once it can send.
+        _state.value = when {
+            context == null || bound -> TransportState.RUNNING
+            binding -> TransportState.STARTING
+            else -> TransportState.DEGRADED
+        }
+        if (context == null || bound) publishLink()
         worker = scope.launch { drain(channel) }
-        Log.i(TAG, "lora: started")
+        Log.i(TAG, "lora: started (binding=$binding, bound=$bound)")
     }
 
     override suspend fun stop() {
@@ -135,6 +137,7 @@ class LoRaTransport(
 
     override suspend fun send(linkId: String?, envelope: ByteArray): SendResult {
         if (!running) return SendResult.NoLink("lora not running")
+        if (context != null && !bound) return SendResult.NoLink("lora service not connected")
         if (linkId != null && linkId != LINK) return SendResult.NoLink("unknown lora link")
         val parts = runCatching { LoRaV3Codec.chunks(envelope) }.getOrElse {
             return SendResult.Failed(it.message ?: "lora chunking failed", retryable = false)
@@ -201,19 +204,32 @@ class LoRaTransport(
         }.onFailure { Log.w(TAG, "lora: receiver failed: ${it.message}") }
     }
 
-    private fun bindService() {
-        val ctx = context ?: return
+    private fun publishLink() {
+        _links.value = setOf(
+            LinkInfo(
+                linkId = LINK,
+                transportId = id,
+                peerId = LINK,
+                peerName = "LoRa",
+                slow = true,
+            ),
+        )
+    }
+
+    private fun bindService(): Boolean {
+        val ctx = context ?: return false
         val installed = runCatching {
             ctx.packageManager.getPackageInfo(MESHTASTIC_PACKAGE, 0)
             true
         }.getOrDefault(false)
-        if (!installed) return
+        if (!installed) return false
         val intent = Intent().apply {
             setClassName(MESHTASTIC_PACKAGE, MESHTASTIC_SERVICE)
         }
-        runCatching {
+        return runCatching {
             ctx.bindService(intent, connection, Context.BIND_AUTO_CREATE)
         }.onFailure { Log.w(TAG, "lora: bind failed: ${it.message}") }
+            .getOrDefault(false)
     }
 
     @Suppress("DEPRECATION")

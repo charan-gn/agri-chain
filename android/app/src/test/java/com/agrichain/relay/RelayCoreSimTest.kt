@@ -208,6 +208,27 @@ class RelayCoreSimTest {
     }
 
     @Test
+    fun `detached transport stops delivering and reattach does not double process`() = runBlocking {
+        val network = SimNetwork()
+        val sender = node(network, 0)
+        val receiver = node(network, 1)
+        val originated = sender.core.originate(V3Type.LISTING, listing(), ttl = 7)
+        val envelope = V3Codec.encodeEnvelope(originated.message, 7)
+        receiver.resetCounters()
+
+        receiver.core.detach("wifi")
+        receiver.transport.deliver(envelope)
+        yield()
+        assertEquals(0L, receiver.core.counters().processed)
+
+        receiver.core.attach(receiver.transport)
+        receiver.transport.deliver(envelope)
+        yield()
+        assertEquals(1L, receiver.core.counters().processed)
+        assertEquals(0L, receiver.core.counters().duplicates)
+    }
+
+    @Test
     fun `bad ledger signature and false client ledger claim are dropped`() = runBlocking {
         val network = SimNetwork()
         val node = node(network, 0)

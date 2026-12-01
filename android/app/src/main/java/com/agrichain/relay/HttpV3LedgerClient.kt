@@ -5,7 +5,6 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
-import java.net.URLEncoder
 import java.util.Base64
 
 /**
@@ -159,9 +158,5 @@ class HttpV3LedgerClient(
         } finally {
             connection.disconnect()
         }
-    }
-
-    companion object {
-        fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
     }
 }
