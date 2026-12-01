@@ -301,11 +301,9 @@ def run(args: argparse.Namespace) -> int:
             print(f"\nsoak errors ({len(report['errors'])}):", flush=True)
             for error in report["errors"][:10]:
                 print(f"  {error}", flush=True)
-        if report["pass"]:
-            print("\nSOAK PASS", flush=True)
-            return 0
-        print("\nSOAK FAIL", flush=True)
-        return 1
+    exit_code = 0 if report["pass"] else 1
+    print("\nSOAK PASS" if exit_code == 0 else "\nSOAK FAIL", flush=True)
+    return exit_code
 
 
 def main() -> int:
