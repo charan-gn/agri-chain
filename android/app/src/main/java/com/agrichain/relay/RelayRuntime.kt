@@ -77,28 +77,39 @@ object RelayRuntime {
         val settings = V3Settings(appContext)
         _status.value = "starting"
         val previousBase = settings.baseUrl(appContext)
+        val previousPin = settings.ledgerPubkey
 
         // Discovery is blocking (saved -> USB -> emulator -> LAN UDP) and this
-        // runs on RelayService's worker thread, never on the UI thread. Pinning
-        // the key and every screen must use the host we actually found.
+        // runs on RelayService's worker thread, never on the UI thread. Do not
+        // persist the candidate until we know it is the ledger we trust.
         val detected = runCatching {
-            LedgerDiscovery.discover(appContext) { message -> Log.i(TAG, message) }
+            LedgerDiscovery.discover(
+                appContext,
+                onLog = { message -> Log.i(TAG, message) },
+                persist = false,
+            )
         }.onFailure { error ->
             Log.w(TAG, "relay: ledger discovery failed: ${error.message}")
         }.getOrNull()
-        if (detected != null) {
+        if (detected == null) {
+            Log.w(TAG, "relay: ledger auto-detect found nothing; using stored host")
+        } else if (detected == previousBase || previousPin == null) {
             runCatching { LedgerSettings.setBaseUrl(appContext, detected) }
                 .onFailure { error -> Log.w(TAG, "relay: ledger save failed: ${error.message}") }
             Log.i(TAG, "relay: ledger auto-detected $detected")
-            if (detected != previousBase) {
-                // The old pin belongs to the old host. Re-pin the discovered
-                // ledger below; the live re-discovery loop refuses a key change
-                // so a pin cannot silently move under a running relay.
-                settings.ledgerPubkey = null
-                Log.i(TAG, "relay: ledger host changed; re-pinning $detected")
-            }
         } else {
-            Log.w(TAG, "relay: ledger auto-detect found nothing; using stored host")
+            // A pin is trust-on-first-use, not a host preference. Follow a new
+            // host only when it serves the same ledger, otherwise a stray LAN
+            // responder could silently move the phone to another ledger.
+            val info = runCatching { V3Registration.ledgerInfo(detected) }.getOrNull()
+            val key = info?.optString("pubkey", "").orEmpty()
+            if (key == previousPin) {
+                runCatching { LedgerSettings.setBaseUrl(appContext, detected) }
+                    .onFailure { error -> Log.w(TAG, "relay: ledger save failed: ${error.message}") }
+                Log.i(TAG, "relay: ledger auto-detected $detected (same pin)")
+            } else {
+                Log.w(TAG, "relay: $detected is not the pinned ledger; keeping $previousBase")
+            }
         }
 
         val baseUrl = settings.baseUrl(appContext)
@@ -312,7 +323,13 @@ object RelayRuntime {
         while (true) {
             delay(25_000L)
             val found = runCatching {
-                LedgerDiscovery.discover(context) { message -> Log.i(TAG, message) }
+                // Do not persist yet: an untrusted host must not become the
+                // saved URL if this process dies before verification.
+                LedgerDiscovery.discover(
+                    context,
+                    { message -> Log.i(TAG, message) },
+                    persist = false,
+                )
             }.onFailure { error ->
                 Log.w(TAG, "relay: ledger re-discovery failed: ${error.message}")
             }.getOrNull() ?: continue
@@ -322,18 +339,12 @@ object RelayRuntime {
             // only follow a host that serves the same pinned ledger.
             val info = runCatching { V3Registration.ledgerInfo(found) }.getOrNull()
             if (info == null) {
-                // discover() persists the candidate; restore the live host so
-                // the UI and the next restart do not follow an unverified host.
-                runCatching { LedgerSettings.setBaseUrl(context, previous) }
                 Log.w(TAG, "relay: $found did not return ledger info; keeping $previous")
                 continue
             }
             val key = info.optString("pubkey", "")
             val pinned = settings.ledgerPubkey
             if (key.length != 66 || (!pinned.isNullOrBlank() && key != pinned)) {
-                // discover() persists the candidate; restore the live host so
-                // the UI and the next restart do not follow an untrusted ledger.
-                runCatching { LedgerSettings.setBaseUrl(context, previous) }
                 Log.w(TAG, "relay: $found is a different ledger; keeping $previous")
                 continue
             }

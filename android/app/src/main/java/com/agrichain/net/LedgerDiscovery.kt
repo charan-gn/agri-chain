@@ -57,8 +57,17 @@ object LedgerDiscovery {
         }
     }
 
-    /** Blocking; call from a worker thread. Returns and persists the first healthy URL. */
-    fun discover(context: Context, onLog: (String) -> Unit = {}): String? {
+    /**
+     * Blocking; call from a worker thread. Returns the first healthy URL and,
+     * when [persist] is true, saves it for every screen. Live re-discovery
+     * passes `persist = false` so an unverified host is never saved before the
+     * pinned ledger key has been checked.
+     */
+    fun discover(
+        context: Context,
+        onLog: (String) -> Unit = {},
+        persist: Boolean = true,
+    ): String? {
         val saved = LedgerSettings.baseUrl(context)
         if (probe(saved)) {
             onLog("ledger: saved $saved")
@@ -73,7 +82,7 @@ object LedgerDiscovery {
             ?: discoverLan(onLog).firstOrNull { probe(it, timeoutMs = 1_500) }
 
         return if (found != null) {
-            LedgerSettings.setBaseUrl(context, found)
+            if (persist) LedgerSettings.setBaseUrl(context, found)
             onLog("ledger: using $found")
             found
         } else {
@@ -85,6 +94,7 @@ object LedgerDiscovery {
     fun discoverAsync(
         context: Context,
         onLog: (String) -> Unit = {},
+        persist: Boolean = true,
         onResult: (String?) -> Unit,
     ) {
         synchronized(lock) {
@@ -97,7 +107,7 @@ object LedgerDiscovery {
         Thread {
             var result: String? = null
             try {
-                result = discover(context, onLog)
+                result = discover(context, onLog, persist)
             } catch (error: Exception) {
                 onLog("ledger: search failed (${error.message})")
             }

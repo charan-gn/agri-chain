@@ -183,6 +183,9 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             },
+            // A launch-time check must not move the saved host; only an
+            // explicit "Find ledger" tap persists what it finds.
+            persist = announce,
         ) { found ->
             runOnUiThread {
                 discovering = false
