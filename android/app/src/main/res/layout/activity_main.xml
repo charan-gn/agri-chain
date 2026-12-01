@@ -113,7 +113,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
                         android:gravity="center"
-                        android:text="My Crops"
+                        android:text="I Grow Crops"
                         android:textColor="@color/text_primary"
                         android:textSize="18sp"
                         android:textStyle="bold" />
@@ -123,7 +123,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:gravity="center"
-                        android:text="Register &amp; bind batches"
+                        android:text="Add &amp; trade"
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -162,7 +162,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
                         android:gravity="center"
-                        android:text="Market"
+                        android:text="Check &amp; Buy"
                         android:textColor="@color/text_primary"
                         android:textSize="18sp"
                         android:textStyle="bold" />
@@ -172,7 +172,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:gravity="center"
-                        android:text="Signed listings"
+                        android:text="Scan crop QR"
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -229,7 +229,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:gravity="center"
-                        android:text="GPS &amp; tamper alerts"
+                        android:text="GPS &amp; lock alarm"
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -278,7 +278,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:gravity="center"
-                        android:text="Signed v3 prices"
+                        android:text="Today's ₹ per kg"
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -322,7 +322,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Outbox"
+                        android:text="Save to Server"
                         android:textColor="@color/text_primary"
                         android:textSize="17sp"
                         android:textStyle="bold" />
@@ -331,7 +331,7 @@
                         android:id="@+id/syncSubtitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Signed messages waiting for the ledger"
+                        android:text="Upload saved records when online"
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -351,7 +351,7 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Wide Action Card: Nearby Share (Mesh) -->
+        <!-- Wide Action Card: AgriMesh relay -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/meshButton"
             android:layout_width="match_parent"
@@ -375,7 +375,7 @@
                 <ImageView
                     android:layout_width="54dp"
                     android:layout_height="54dp"
-                    android:contentDescription="Share without internet"
+                    android:contentDescription="AgriMesh relay"
                     android:src="@drawable/ill_mesh" />
 
                 <LinearLayout
@@ -388,7 +388,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Barter"
+                        android:text="AgriMesh Relay"
                         android:textColor="@color/text_primary"
                         android:textSize="17sp"
                         android:textStyle="bold" />
@@ -396,14 +396,14 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Swap harvests with another farmer"
+                        android:text="Wi-Fi, Bluetooth, SMS and LoRa"
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Wide Action Card: v3 AgriMesh relay and market -->
+        <!-- Wide Action Card: Barter -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/relayButton"
             android:layout_width="match_parent"
@@ -427,8 +427,8 @@
                 <ImageView
                     android:layout_width="54dp"
                     android:layout_height="54dp"
-                    android:contentDescription="AgriMesh"
-                    android:src="@drawable/ill_mesh" />
+                    android:contentDescription="Barter"
+                    android:src="@drawable/ill_barter" />
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -440,7 +440,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="AgriMesh Relay (v3)"
+                        android:text="Barter"
                         android:textColor="@color/text_primary"
                         android:textSize="17sp"
                         android:textStyle="bold" />
@@ -448,7 +448,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Radios, peers, receipts and settings"
+                        android:text="Swap harvests with another farmer"
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
                 </LinearLayout>

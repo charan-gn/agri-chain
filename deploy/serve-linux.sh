@@ -61,7 +61,7 @@ WEB_PID=$!
 
 echo
 echo "Dashboard : http://127.0.0.1:$WEB_PORT"
-echo "Buyer trace: http://127.0.0.1:$WEB_PORT/trace"
+echo "Explorer:    http://127.0.0.1:$WEB_PORT/explorer"
 echo "Ledger API : http://127.0.0.1:$PORT/health"
 if [[ "$LAN" == "1" ]]; then
   ip="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{print $7; exit}')"

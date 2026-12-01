@@ -46,7 +46,12 @@ import java.util.UUID
  * Every phone runs a GATT server and scans for the same service. The lower
  * 32-bit actor hash opens the connection, so each pair has one link. Frames
  * are [BleV3Codec] fragments; the relay owns TTL and dedupe.
+ *
+ * Bluetooth permissions are checked in [start]; framework calls after that
+ * point are wrapped where a mid-session revoke could otherwise throw. Lint
+ * cannot see the start-up gate, so the class-level suppression is deliberate.
  */
+@SuppressLint("MissingPermission")
 class BleTransport(
     private val context: Context,
     private val actorId: ByteArray,

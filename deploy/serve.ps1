@@ -39,7 +39,7 @@ $web = Start-Process -FilePath $python `
 
 Write-Host ""
 Write-Host "Dashboard : http://127.0.0.1:$webPort"
-Write-Host "Buyer trace: http://127.0.0.1:$webPort/trace"
+Write-Host "Explorer:    http://127.0.0.1:$webPort/explorer"
 Write-Host "Ledger API : http://127.0.0.1:$port/health"
 if ($Lan) {
     $ip = (Get-NetIPAddress -AddressFamily IPv4 |

@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import os
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 
+from discovery import start_discovery
 from v3_api import install_v3
 
 DEFAULT_DB = Path(__file__).resolve().parent / "ledger.db"
@@ -56,6 +58,17 @@ def require_admin(request: Request) -> None:
         )
 
 
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Answer phone UDP discovery for the lifetime of the ledger process."""
+    responder = start_discovery(http_port())
+    try:
+        yield
+    finally:
+        if responder is not None:
+            responder.stop()
+
+
 def create_app(
     db_path: str | None = None,
     node_key_path: str | None = None,
@@ -67,7 +80,7 @@ def create_app(
     is ignored: v3 uses the ledger key managed by :func:`install_v3`.
     """
     del node_key_path
-    app = FastAPI(title="AgriChain Ledger", version="3.0")
+    app = FastAPI(title="AgriChain Ledger", version="3.0", lifespan=lifespan)
 
     app.add_middleware(
         CORSMiddleware,

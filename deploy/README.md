@@ -1,9 +1,11 @@
 # Deploy the ledger + public web viewer
 
 The web viewer is an optional read-only gateway in front of the ledger. It
-serves the dashboard and a buyer trace page at `http://<host>:8080/trace`, and
-proxies `/api/trades` to the v2 `median20` token price. It never writes events
-and does not need the admin token.
+serves the dashboard and v3 explorer at `http://<host>:8080/` and
+`http://<host>:8080/explorer`, proxies the signed `/v3` feeds and never writes
+messages. It does not need the admin token. The separate
+`http://<host>:8080/api/mandi` panel is advisory Agmarknet reference data, not a
+signed ledger price.
 
 ## Linux / macOS / WSL
 
