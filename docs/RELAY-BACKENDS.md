@@ -29,8 +29,9 @@ disabled because there is no longer a one-radio selector. The stored
   transport. A sparse mesh sends per link and excludes only the arrival link; a
   mesh with five or more links sends one broadcast per transport and clamps the
   TTL to 5.
-- Own pending uplinks are capped at 500 / 72 hours and are never evicted by the
-  cap. They are re-offered whenever a new link appears.
+- Pending state is capped at 500 entries; relayed entries expire after 72 hours
+  and are evicted first. Own uplinks are never evicted or expired, and are
+  re-offered whenever a new link appears.
 - Ledger-signed receipts, notices, price tables and beacons are verified with
   the pinned ledger key before injection, then flooded over every radio.
 
@@ -55,10 +56,13 @@ and drains later.
 
 A candidate is accepted only when `GET /health` returns `{"ok":true,"version":3}`
 so an unrelated web server is not mistaken for a ledger. The relay discovers
-on start and rechecks every 25 seconds; a changed host is saved and swapped
-into the live HTTP client without restarting the radios. The ledger key is
-trust-on-first-use: use **Fetch and pin ledger key** in Settings when moving a
-phone to a different ledger.
+on start and rechecks every 25 seconds. A changed host is saved and swapped
+into the live HTTP client without restarting the radios only when
+`GET /v3/ledger` returns the already pinned key; an unknown host or a different
+key is discarded, so the previous host stays live and saved. The ledger key is
+trust-on-first-use: use
+**Fetch and pin ledger key** in Settings when deliberately moving a phone to a
+different ledger.
 
 The Wi-Fi relay and SMS/LoRa gateway share the same store-and-forward rules:
 dedupe by `msgId`, TTL passed unchanged except for the dense-mesh cap, and

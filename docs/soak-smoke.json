@@ -1,0 +1,22 @@
+{
+  "task": "T40",
+  "startedAt": "2026-12-01T14:43:14.627995+00:00",
+  "minutes": 0.2,
+  "intervalSeconds": 1.0,
+  "baseUrl": "in-process",
+  "cycles": 12,
+  "messages": 32,
+  "accepted": 32,
+  "rejected": 0,
+  "outboxItemsVerified": 50,
+  "checkpointSeq": 37,
+  "errors": [],
+  "pass": true,
+  "endedAt": "2026-12-01T14:43:26.644381+00:00",
+  "durationSeconds": 12.0,
+  "latencyMs": {
+    "min": 11,
+    "median": 14.5,
+    "max": 26
+  }
+}

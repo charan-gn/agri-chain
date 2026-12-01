@@ -51,7 +51,7 @@ Audit round 2 reuses IDs T15-T24; the pre-audit T15/T16 work (laptop runner, aut
 | T37 | P8 BLE GATT transport | done | charan | task-T35-sms | APP/relay/, AndroidManifest.xml | T34 |
 | T38 | P9 port batch/box/barter; remove /events + mesh/ | done | charan | task-T38-v3-port | APP/relay/, APP/qr/, APP/MainActivity.kt, AndroidManifest.xml, layouts, tests, ledger/, webapp/, contracts/, README.md | T31, T32, T34-T37 |
 | T39 | P10 custodial SMS agent (stretch) | done | charan | task-T35-sms | gateway/, README.md | T35 |
-| T40 | P11 hardening + demo | claimed | charan | task-T38-v3-port | tools/soak.py, README.md | all v3 |
+| T40 | P11 hardening + demo | done | charan | integrate-t41-t42 → main | tools/soak.py, README.md, docs/soak-*.json | all v3 |
 | T41 | Web viewer v2 dashboard shell (keep v3 feeds) | done | charan | task-T41-webapp-v2-look | webapp/static/index.html, webapp/static/styles.css, webapp/tests/test_webapp.py, README.md | T38 |
 | T42 | Dual-radio relay, ledger re-discovery, advisory mandi panel | done | charan | task-T42-two-radios-v07-ui-mandi | APP/relay/, APP/net/LedgerDiscovery.kt, APP/MainActivity.kt, layouts, webapp/mandi.py, webapp/app.py, webapp/static/, ledger/app.py, docs/RELAY-BACKENDS.md, README.md | T38, T41 |
 
@@ -60,6 +60,8 @@ Audit round 2 reuses IDs T15-T24; the pre-audit T15/T16 work (laptop runner, aut
 **v3 wire contract:** `contracts/MESSAGE_SPEC.md` with `crops.json`, `regions.json`, `price_bounds.json`, `vectors.json` and `contracts/ref/codec.py`. Message <= 198 bytes, envelope = ttl || message <= 199 bytes, msgId = first 12 bytes of SHA-256(bytes before signature), money is integer paise/kg, and every field is big-endian. The ledger is the only orderer; clients sign independently.
 
 **v2 is removed from the ledger and Android**: `/events`, the per-actor chain modules, their tests, the Android `mesh/` package and its screens are deleted. The web viewer proxies only `/v3` feeds. v3 batch/box/barter flows live in `APP/relay/` and originate signed messages through `RelayRuntime`.
+
+**Historical v2 details (retained for audit only; not implemented):**
 
 - IDs: `batchId` UUIDv4; `actorId` `farmer:<uuid>` | `buyer:<uuid>` | `box:<uuid>`. Tokens are integer kg; `ts` is epoch ms; `lat`/`lon` are fixed 6-decimal strings or null; no floats.
 - Event: `{eventId,batchId,type,actorId,ts,lat,lon,data,prevHash,hash,sig}`. Types: `REGISTER | BIND | TRANSFER | GPS | TAMPER | DELIVER | BARTER`. `PRICE` is removed (`400 price_removed`).
@@ -146,6 +148,7 @@ Append only. `[date time] FROM name → TO name/all: message | open / done`
 - [2026-11-28 12:00] FROM charan → all: T41 claimed on task-T41-webapp-v2-look. Restoring the v2 public-dashboard shell (topbar, KPI cards, panels) around the existing v3 explorer; no API, contract or feed logic changes. | done
 - [2026-11-28 12:20] FROM charan → all: T41 done. `webapp/static/index.html` and `styles.css` now use the v2 cream/green dashboard layout while `app.js` and every `/api` v3 proxy stay untouched. Messages/Listings/Orders/Trades/Prices tabs, refresh, auto-refresh, ledger status and `/explorer` link all remain. Evidence: `webapp` pytest **5 passed**. | done
 - [2026-12-01 14:40] FROM charan → all: T41+T42 integrated on `integrate-t41-t42`. Wi-Fi and BLE are now attached together, `LedgerDiscovery` requires `/health` version 3 and rechecks every 25 s, and a changed host is followed only when it serves the pinned ledger key. The v0.7 home/relay look is back with the Barter card preserved; the mandi panel is labelled advisory and stays outside `/v3/prices`. Removed the two UTF-16 `gitdiff*.txt` artifacts and eleven unreferenced v0.7 layouts; replaced the stale relay doc with the current v3 transport/gateway description. Evidence: Python **79 passed**, Android JVM **62 tests / 0 failures**, `tools/e2e.py` **PASS (11 checks)**, `assembleDebug` and `lintDebug` green. No radio or phone check is claimed; all D1–D11 checks remain pending without quoted `adb`/`logcat`. | done
+- [2026-12-01 15:15] FROM charan → all: T40 done. 60-minute live v3 soak against `http://127.0.0.1:8000`: **359 cycles**, **1,033 signed messages accepted**, **0 rejected**, checkpoint seq **1,043** verified, **15,016** signed outbox items verified, latency median **12 ms** / max **145 ms**. Report: `docs/soak-1h.json`. Preflight on the merged code: `tools/e2e.py` **PASS (11 checks)** and in-process smoke **PASS** (12 cycles, 32 accepted, `docs/soak-smoke.json`). Python **79 passed**; Android JVM **62 tests / 0 failures**; `assembleDebug` and `lintDebug` green. No phone, SIM, BLE peer or LoRa board is attached, so D1–D11, OEM battery and real Wi-Fi/BLE/SMS/LoRa checks remain pending; no device claim. | done
 
 ## Decisions log
 
@@ -221,8 +224,6 @@ Append only. `[date time] FROM name → TO name/all: message | open / done`
 - **Key recovery (H1) is not implemented.** A lost AndroidKeyStore key means a lost actor identity/balance; the demo re-registers a new actor. Production needs recovery/revocation.
 - **SMS volume/policy (M5).** India P2P daily limits and Play SMS-permission policy must be checked before a field pilot; the demo uses a configured gateway phone.
 - Teammates need JDK 17 and the Android SDK (build-tools 35+, platform 36) to build the app.
-- **T40 one-hour soak is pending.** Only the short in-process smoke has run; the 60-minute live-ledger run and its JSON report are still required before T40 can be marked done.
-- **One Android unit test still fails.** `LoRaBleCodecTest.bleChunksRoundTripAtSeveralMtuSizes` feeds an invalid oversize body to `ANNOUNCE`; 55 of 56 tests pass. Fix the test body before claiming a green Android suite.
 - **OEM battery killers are unverified.** Xiaomi/Samsung/OnePlus and other skins can stop the `AgriMesh` foreground relay service; the runbook below is a manual checklist, not a device claim.
 
 ## Demo script and run instructions
@@ -230,7 +231,7 @@ Append only. `[date time] FROM name → TO name/all: message | open / done`
 ### T40 v3 runbook (supported)
 
 1. Start the v3 ledger: `./tools/ledger.sh` with `AGRICHAIN_DEV=1` (demo admin token `dev-admin-token`).
-2. Preflight on the laptop: `python tools/e2e.py` (expect `PASS: 11 checks`) and `python tools/soak.py --in-process --minutes 0.2 --interval 1 --report soak-smoke.json` (expect `SOAK PASS`). The acceptance run is `python tools/soak.py --base-url http://127.0.0.1:8000 --minutes 60 --interval 10 --report soak-1h.json`; attach the JSON report as evidence.
+2. Preflight on the laptop: `python tools/e2e.py` (expect `PASS: 11 checks`) and `python tools/soak.py --in-process --minutes 0.2 --interval 1 --report soak-smoke.json` (expect `SOAK PASS`). The acceptance run is `python tools/soak.py --base-url http://127.0.0.1:8000 --minutes 60 --interval 10 --report soak-1h.json`; attach the JSON report as evidence. Committed T40 evidence: `docs/soak-smoke.json` (12 cycles) and `docs/soak-1h.json` (359 cycles, 1,033 accepted, 0 rejected).
 3. On each phone, open **AgriMesh Relay** first and start the service. The launcher outbox badge shows signed messages waiting. Ledger host auto-detection uses saved → USB loopback → emulator host → LAN.
 4. **My Crops**: register a batch (24-hex v3 id), show the `agri://batch/<id>` QR, and copy the **Transport box** actor id into **Bind box**. Both messages sign offline and queue in the relay.
 5. **Transport box**: bind the batch id, start GPS, arm sensors, and use **Simulate tamper** for the demo. GPS fixes stay on the phone; `TAMPER_ALERT` carries only the last fix. Keep the relay notification visible when the screen is off.
@@ -246,7 +247,7 @@ Append only. `[date time] FROM name → TO name/all: message | open / done`
 - Pixel/stock Android: battery optimisation **Don't optimize**; location **Allow all the time**. Disable Adaptive Battery and Data Saver for the demo.
 - After screen-off and 30 minutes, confirm `logcat -s AgriMesh` still shows relay pings/outbox drains. OEM ROMs vary; record the vendor/OS and the quoted log before marking a device check done.
 
-**Known limits**: no v3 GPS wire message; no escrow for barter; no key recovery/revocation; cleartext LAN/USB only unless a TLS reverse proxy is added; QR is copyable; SMS volume/Play policy and India LoRa band rules need pilot approval; 1-hour live soak and all radio device checks are pending.
+**Known limits**: no v3 GPS wire message; no escrow for barter; no key recovery/revocation; cleartext LAN/USB only unless a TLS reverse proxy is added; QR is copyable; SMS volume/Play policy and India LoRa band rules need pilot approval; the 60-minute live soak passed (`docs/soak-1h.json`), but all radio device checks and the OEM battery rehearsal are pending.
 
 Historical T24/v2 runbook below is retained for audit only. v2 `/events` endpoints and the old Android screens are removed; these steps are **not** the supported demo. Every task must serve the v3 flow above:
 

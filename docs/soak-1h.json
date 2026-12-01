@@ -1,0 +1,22 @@
+{
+  "task": "T40",
+  "startedAt": "2026-12-01T14:14:07.165664+00:00",
+  "minutes": 60.0,
+  "intervalSeconds": 10.0,
+  "baseUrl": "http://127.0.0.1:8000",
+  "cycles": 359,
+  "messages": 1033,
+  "accepted": 1033,
+  "rejected": 0,
+  "outboxItemsVerified": 15016,
+  "checkpointSeq": 1043,
+  "errors": [],
+  "pass": true,
+  "endedAt": "2026-12-01T15:14:07.175644+00:00",
+  "durationSeconds": 3600.0,
+  "latencyMs": {
+    "min": 7,
+    "median": 12,
+    "max": 145
+  }
+}
